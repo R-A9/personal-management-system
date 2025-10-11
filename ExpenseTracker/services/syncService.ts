@@ -355,7 +355,7 @@ export class SyncService {
         headers['Authorization'] = `Bearer ${config.apiKey}`;
       }
 
-      const response = await fetch(`${config.serverUrl}/api/sync/upload`, {
+      const response = await fetch(`${config.serverUrl}/upload`, {
         method: 'POST',
         headers,
         body: JSON.stringify(data),
@@ -385,8 +385,15 @@ export class SyncService {
         headers['Authorization'] = `Bearer ${config.apiKey}`;
       }
 
+      // Check if this is a new device (no local data)
+      const localData = await this.getLocalData();
+      const hasLocalData = localData.expenses.length > 0 || 
+                          localData.income.length > 0 || 
+                          localData.categories.length > 0;
+      const isNewDevice = !hasLocalData;
+
       const response = await fetch(
-        `${config.serverUrl}/api/sync/download?deviceId=${deviceId}`,
+        `${config.serverUrl}/download?deviceId=${deviceId}&isNewDevice=${isNewDevice}`,
         { headers }
       );
 
@@ -465,20 +472,49 @@ export class SyncService {
     }
   }
 
-  // Merge newest data (simple implementation)
+  // Merge newest data (improved implementation)
   private static async mergeNewestData(serverData: SyncPayload): Promise<void> {
     try {
-      const localData = await this.getLocalData();
+      console.log('Merging server data with local data...');
       
-      // For simplicity, use remote data if server timestamp is newer
-      const serverTime = new Date(serverData.timestamp).getTime();
-      const localTime = new Date(localData.timestamp).getTime();
+      // Get current local data
+      const localExpenses = await DatabaseExpenseService.getAll();
+      const localIncome = await DatabaseIncomeService.getAll();
+      const localCategories = await DatabaseCategoryService.getAll();
       
-      if (serverTime > localTime) {
-        await this.replaceLocalData(serverData);
+      // Create maps for quick lookup
+      const localExpenseIds = new Set(localExpenses.map(e => e.id));
+      const localIncomeIds = new Set(localIncome.map(i => i.id));
+      const localCategoryIds = new Set(localCategories.map(c => c.id));
+      
+      // Add new expenses from server
+      let addedExpenses = 0;
+      for (const expense of serverData.expenses) {
+        if (!localExpenseIds.has(expense.id)) {
+          await DatabaseExpenseService.create({
+            ...expense,
+            date: new Date(expense.date),
+          });
+          addedExpenses++;
+        }
       }
       
-      console.log('Data merged using newest strategy');
+      // Add new income from server
+      let addedIncome = 0;
+      for (const income of serverData.income) {
+        if (!localIncomeIds.has(income.id)) {
+          await DatabaseIncomeService.create({
+            ...income,
+            date: new Date(income.date),
+          });
+          addedIncome++;
+        }
+      }
+      
+      // Note: Categories are managed globally and don't need individual creation
+      console.log(`Server categories available: ${serverData.categories.length}`);
+      
+      console.log(`Data merged: +${addedExpenses} expenses, +${addedIncome} income`);
     } catch (error) {
       console.error('Error merging newest data:', error);
       throw error;
@@ -508,7 +544,7 @@ export class SyncService {
         headers['Authorization'] = `Bearer ${apiKey}`;
       }
 
-      const response = await fetch(`${serverUrl}/api/sync/test`, {
+      const response = await fetch(`${serverUrl}/test`, {
         method: 'GET',
         headers,
       });

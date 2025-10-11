@@ -319,49 +319,43 @@ export class DatabaseExpenseService {
   }
 
   /**
-   * Generate weekly trend data
+   * Generate weekly trend data (actual weeks, not days of week)
    */
   private static async generateWeeklyTrend(): Promise<Array<{ dayOfWeek: string; dayName: string; expenses: number; income: number }>> {
-    const daysOfWeek = [
-      { dayOfWeek: '0', dayName: 'Sun' },
-      { dayOfWeek: '1', dayName: 'Mon' },
-      { dayOfWeek: '2', dayName: 'Tue' },
-      { dayOfWeek: '3', dayName: 'Wed' },
-      { dayOfWeek: '4', dayName: 'Thu' },
-      { dayOfWeek: '5', dayName: 'Fri' },
-      { dayOfWeek: '6', dayName: 'Sat' },
-    ];
-
-    const weeklyData: { [key: string]: { expenses: number; income: number } } = {};
-    daysOfWeek.forEach(day => {
-      weeklyData[day.dayOfWeek] = { expenses: 0, income: 0 };
-    });
+    const weeklyTrend: Array<{ dayOfWeek: string; dayName: string; expenses: number; income: number }> = [];
+    const now = new Date();
 
     // Get last 4 weeks of data
-    const fourWeeksAgo = new Date();
-    fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
+    for (let i = 3; i >= 0; i--) {
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() - (i * 7) - now.getDay()); // Start of week (Sunday)
+      weekStart.setHours(0, 0, 0, 0);
+      
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekStart.getDate() + 6); // End of week (Saturday)
+      weekEnd.setHours(23, 59, 59, 999);
 
-    const [recentExpenses, recentIncomes] = await Promise.all([
-      this.getByDateRange(fourWeeksAgo, new Date()),
-      DatabaseIncomeService.getByDateRange(fourWeeksAgo, new Date())
-    ]);
+      const [weekExpenses, weekIncomes] = await Promise.all([
+        this.getByDateRange(weekStart, weekEnd),
+        DatabaseIncomeService.getByDateRange(weekStart, weekEnd)
+      ]);
 
-    recentExpenses.forEach(expense => {
-      const dayOfWeek = expense.date.getDay().toString();
-      weeklyData[dayOfWeek].expenses += expense.money;
-    });
+      const expenses = weekExpenses.reduce((sum, expense) => sum + expense.money, 0);
+      const income = weekIncomes.reduce((sum, income) => sum + income.amount, 0);
 
-    recentIncomes.forEach(income => {
-      const dayOfWeek = income.date.getDay().toString();
-      weeklyData[dayOfWeek].income += income.amount;
-    });
+      // Format week label
+      const weekLabel = `Week ${4 - i}`;
+      const dateLabel = `${weekStart.getDate()}/${weekStart.getMonth() + 1}`;
 
-    return daysOfWeek.map(day => ({
-      dayOfWeek: day.dayOfWeek,
-      dayName: day.dayName,
-      expenses: weeklyData[day.dayOfWeek].expenses,
-      income: weeklyData[day.dayOfWeek].income
-    }));
+      weeklyTrend.push({
+        dayOfWeek: i.toString(), // Keep this for compatibility
+        dayName: weekLabel,
+        expenses,
+        income
+      });
+    }
+
+    return weeklyTrend;
   }
 
   /**

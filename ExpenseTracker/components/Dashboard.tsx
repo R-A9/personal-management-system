@@ -426,7 +426,7 @@ export default function Dashboard() {
       <View style={[styles.section, { backgroundColor: sectionBg }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: textColor }]}>
-            {showWeeklyView ? 'Weekly Totals (Last 4 weeks)' : 'Monthly'} Expenses Trend
+            {showWeeklyView ? 'Weekly Expenses (Last 4 weeks)' : 'Monthly Expenses (Last 6 months)'}
           </Text>
           <TouchableOpacity
             style={[styles.toggleButton, { backgroundColor: tintColor }]}
