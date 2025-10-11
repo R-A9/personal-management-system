@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "expo-application": "^7.0.7",
+    "react-native-paper": "^5.14.5"
+  }
+}

@@ -609,3 +609,16 @@ export class SyncService {
     }
   }
 }
+
+export const getApiUrl = async (): Promise<string> => {
+    const config = await SyncService.getConfig();
+    if (!config.serverUrl) {
+        throw new Error('Server URL not configured');
+    }
+    return config.serverUrl;
+};
+
+export const getApiKey = async (): Promise<string | undefined> => {
+    const config = await SyncService.getConfig();
+    return config.apiKey;
+};

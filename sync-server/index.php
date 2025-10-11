@@ -18,9 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once 'config.php';
 require_once 'database.php';
 require_once 'auth.php';
+require_once 'managements.php';
 
-// Initialize database
+// Initialize database and services
 $database = new Database();
+$moneyManager = new MoneyManagement($database);
 
 // Get request method and path
 $method = $_SERVER['REQUEST_METHOD'];
@@ -72,7 +74,13 @@ try {
             break;
             
         default:
-            throw new Exception("Endpoint not found: '$path'. Available endpoints: /test, /upload, /download, /stats", 404);
+            // Check for allocation routes
+            if (preg_match('/^\/allocations(\/([a-zA-Z0-9_-]+))?$/', $path, $matches)) {
+                $allocationId = $matches[2] ?? null;
+                handleAllocations($method, $allocationId, $moneyManager);
+            } else {
+                throw new Exception("Endpoint not found: '$path'. Available endpoints: /test, /upload, /download, /stats, /allocations", 404);
+            }
     }
 } catch (Exception $e) {
     http_response_code($e->getCode() ?: 500);
@@ -83,6 +91,57 @@ try {
         'debug_uri' => $request ?? 'undefined',
         'timestamp' => date('c')
     ]);
+}
+
+/**
+ * Handle all requests related to money management/allocations
+ */
+function handleAllocations($method, $id, $moneyManager) {
+    if (!authenticateRequest()) {
+        http_response_code(401);
+        echo json_encode(['error' => 'Invalid API key']);
+        return;
+    }
+
+    $deviceId = $_GET['deviceId'] ?? null;
+    if (!$deviceId) {
+        throw new Exception('Device ID is required for allocation management', 400);
+    }
+
+    $input = file_get_contents('php://input');
+    $data = json_decode($input, true);
+
+    switch ($method) {
+        case 'GET':
+            $allocations = $moneyManager->getAllocations($deviceId);
+            echo json_encode(['success' => true, 'data' => $allocations]);
+            break;
+
+        case 'POST':
+            $newId = $moneyManager->createAllocation($data, $deviceId);
+            echo json_encode(['success' => true, 'message' => 'Allocation created successfully', 'id' => $newId]);
+            break;
+
+        case 'PUT':
+            if (!$id) {
+                throw new Exception('Allocation ID is required for update', 400);
+            }
+            $data['id'] = $id;
+            $moneyManager->updateAllocation($data, $deviceId);
+            echo json_encode(['success' => true, 'message' => 'Allocation updated successfully']);
+            break;
+
+        case 'DELETE':
+            if (!$id) {
+                throw new Exception('Allocation ID is required for deletion', 400);
+            }
+            $moneyManager->deleteAllocation($id, $deviceId);
+            echo json_encode(['success' => true, 'message' => 'Allocation deleted successfully']);
+            break;
+
+        default:
+            throw new Exception('Method not allowed for this endpoint', 405);
+    }
 }
 
 /**

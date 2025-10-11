@@ -393,6 +393,61 @@ class Database {
             'deleted' => (bool) $row['deleted']
         ];
     }
+
+    // ----------------- ALLOCATIONS -----------------
+
+    public function getAllocations($deviceId) {
+        $stmt = $this->pdo->prepare("SELECT * FROM allocations WHERE device_id = ? AND is_active = TRUE ORDER BY priority, name");
+        $stmt->execute([$deviceId]);
+        return $stmt->fetchAll();
+    }
+
+    public function upsertAllocation($data, $deviceId) {
+        $isNew = !isset($data['id']) || empty($data['id']);
+        $id = $isNew ? uniqid() : $data['id'];
+
+        $sql = "
+            INSERT INTO allocations (id, name, description, source_type, source_value, target_name, target_description, percentage, currency, is_active, auto_allocate, priority, device_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                name = VALUES(name),
+                description = VALUES(description),
+                source_type = VALUES(source_type),
+                source_value = VALUES(source_value),
+                target_name = VALUES(target_name),
+                target_description = VALUES(target_description),
+                percentage = VALUES(percentage),
+                currency = VALUES(currency),
+                is_active = VALUES(is_active),
+                auto_allocate = VALUES(auto_allocate),
+                priority = VALUES(priority),
+                device_id = VALUES(device_id),
+                updated_at = CURRENT_TIMESTAMP
+        ";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            $id,
+            $data['name'],
+            $data['description'] ?? null,
+            $data['source_type'],
+            $data['source_value'],
+            $data['target_name'],
+            $data['target_description'] ?? null,
+            $data['percentage'],
+            $data['currency'] ?? 'USD',
+            $data['is_active'] ?? true,
+            $data['auto_allocate'] ?? false,
+            $data['priority'] ?? 0,
+            $deviceId
+        ]);
+        return $id;
+    }
+
+    public function deleteAllocation($id, $deviceId) {
+        $stmt = $this->pdo->prepare("UPDATE allocations SET is_active = FALSE WHERE id = ? AND device_id = ?");
+        return $stmt->execute([$id, $deviceId]);
+    }
 }
 
 ?>

@@ -55,6 +55,13 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="allocations"
+        options={{
+          title: 'Allocations',
+          tabBarIcon: ({ color }) => <IconSymbol size={28} name="percent" color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
